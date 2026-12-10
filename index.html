@@ -652,6 +652,7 @@
     <h1>Marketing GGL</h1>
     <span class="sync" id="syncLabel"></span>
     <span class="sync" id="verLabel" style="opacity:.55" title="เวอร์ชันเว็บในเครื่องนี้"></span>
+    <select id="grpSel" title="สลับทีมสินค้า — เลือกแล้วทุกหน้าโชว์เฉพาะของทีมนั้น" style="display:none; border:1px solid #3A3D42; background:#2A2730; color:#EDE9F7; border-radius:999px; padding:5px 12px; font-size:12.5px; font-family:inherit; max-width:170px; cursor:pointer"></select>
     <button type="button" class="bell-btn" id="bellBtn" aria-label="การแจ้งเตือน">🔔<span class="bell-badge" id="bellBadge" hidden></span></button>
     <button type="button" class="copy-mini" id="myPwBtn" title="เปลี่ยนรหัสของฉัน" style="background:transparent; color:#B9BDB6; border-color:#3A3D42">🔑 เปลี่ยนรหัส</button>
     <button type="button" class="copy-mini" id="logoutBtn" style="margin-left:8px; background:transparent; color:#B9BDB6; border-color:#3A3D42">ออกจากระบบ</button>
@@ -780,13 +781,22 @@
       <div class="fold-body">
         <p class="hint">เพิ่มชื่อพนักงานแล้วติ๊กตำแหน่ง ระบบจะเอาไปเป็นตัวเลือกในฟอร์มลงทะเบียนผลงานและเคสลูกค้าให้อัตโนมัติ ทั้งทีมเห็นรายชื่อชุดเดียวกัน</p>
         <div class="table-scroll"><table>
-          <thead><tr><th>รูป</th><th>ชื่อ</th><th>MC</th><th>คนตัด</th><th>คนยิงแอด</th><th></th></tr></thead>
+          <thead><tr><th>รูป</th><th>ชื่อ</th><th>MC</th><th>คนตัด</th><th>คนยิงแอด</th><th>🏷️ สังกัดทีม (ติ๊กได้หลายทีม)</th><th></th></tr></thead>
           <tbody id="teamBody"></tbody>
         </table></div>
         <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap">
           <input id="teamNewName" class="note-in" style="max-width:220px" maxlength="40" placeholder="ชื่อพนักงานใหม่">
           <button type="button" class="btn btn-rec" id="teamAddBtn">＋ เพิ่ม</button>
           <button type="button" class="btn" id="tpwGenBtn">🎲 สุ่มรหัสให้คนที่ยังไม่มี (ทั้งทีม)</button>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1.5px dashed var(--line)">
+          <b style="font-size:14px">🏷️ ทีมสินค้า</b>
+          <p class="hint" style="margin:4px 0 10px">ขั้นตอน: ① สร้างทีมตรงนี้ → ② ติ๊กสมาชิกเข้าทีมในตารางข้างบน (คนหนึ่งอยู่หลายทีมได้) → ③ เลือกทีมให้สินค้าแต่ละตัวที่การ์ดสินค้าด้านบน → ทีมงานใช้ปุ่มสลับทีมที่แถบบนสุดของเว็บ</p>
+          <div id="grpChips" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <input id="grpNewName" class="note-in" style="max-width:240px" maxlength="30" placeholder="ชื่อทีมใหม่ เช่น ทีม BETA LIFE">
+            <button type="button" class="btn btn-rec" id="grpAddBtn">＋ สร้างทีม</button>
+          </div>
         </div>
         <p class="hint" style="margin:6px 0 0">🔑 1 คน 1 รหัส — ทุกคน<b>ตั้งรหัสเองได้</b>จากหน้าล็อกอิน (ปุ่ม "ตั้งรหัสของตัวเองครั้งแรก") และเปลี่ยนเองได้ที่ปุ่ม 🔑 เปลี่ยนรหัส หลังล็อกอิน · แอดมินใช้ปุ่ม 🔑 รายคนเมื่อมีคนลืมรหัส (ตั้งทับของเดิมได้เลย) หรือปุ่มสุ่มแจกทีเดียวทั้งทีม</p>
       </div>
@@ -1239,7 +1249,7 @@
     });
   })();
   var KEY = "footage-hub-v1";
-  var APP_VER = "26.11.27-6"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
+  var APP_VER = "26.12.10-1"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
   var SYNC_MS = 45000;
 
   /* ═══ ตั้งค่าฐานข้อมูล ═══
@@ -1542,8 +1552,32 @@
     });
   })();
 
-  var state = { products: DEFAULT_PRODUCTS, entries: [], cases: [], subs: DEFAULT_SUBS, team: [], queue: [], briefs: [], footage: DEFAULT_FOOTAGE, logs: [], pages: [], posts: [], knows: [] };
+  var state = { products: DEFAULT_PRODUCTS, entries: [], cases: [], subs: DEFAULT_SUBS, team: [], queue: [], briefs: [], footage: DEFAULT_FOOTAGE, logs: [], pages: [], posts: [], knows: [], grps: [] };
   var memoryOnly = false;
+  /* ═══ ระบบทีมรายสินค้า — สลับทีมที่มุมบน ทุกหน้าจะกรองตามทีมที่เลือก ═══ */
+  var curGrp = "";
+  try{ curGrp = localStorage.getItem("fh_grp") || ""; }catch(e){}
+  function grpList(){ return (state.grps||[]).filter(alive); }
+  function grpName(gid){ var g = (state.grps||[]).find(function(x){ return x.id === gid; }); return g ? g.name : ""; }
+  function prodGrpOf(pid){ var p = state.products.find(function(x){ return x.id === pid; }); return (p && p.grp) || ""; }
+  function inGrp(pid){ if(!curGrp) return true; return prodGrpOf(pid) === curGrp; }
+  function entGrpOk(e){ return inGrp(e.pid); }
+  function memberInGrp(nm){
+    if(!curGrp) return true;
+    var t = state.team.filter(alive).find(function(x){ return x.name === String(nm||"").trim(); });
+    return !!(t && (t.grps||[]).indexOf(curGrp) >= 0);
+  }
+  function renderGrpSel(){
+    var gs = document.getElementById("grpSel"); if(!gs) return;
+    var gl = grpList();
+    if(!gl.length){ gs.style.display = "none"; if(curGrp){ curGrp = ""; } return; }
+    gs.style.display = "";
+    if(curGrp && !gl.some(function(g){ return g.id === curGrp; })) curGrp = "";
+    gs.innerHTML = '<option value="">🌐 ทุกทีม</option>' + gl.map(function(g){
+      return '<option value="'+g.id+'"'+(curGrp===g.id? " selected":"")+'>🏷️ '+esc(g.name)+'</option>';
+    }).join("");
+    gs.value = curGrp;
+  }
   var netDown = false, pendingPush = false, netToastAt = 0;
   function noteNetDown(noPush){
     netDown = true; if(!noPush) pendingPush = true;
@@ -2455,6 +2489,8 @@
     d.pages = (Array.isArray(d.pages)? d.pages : []).map(function(p){ if(p.u===undefined) p.u = 0; return p; });
     d.posts = (Array.isArray(d.posts)? d.posts : []).map(function(p){ if(p.u===undefined) p.u = 0; return p; });
     d.knows = (Array.isArray(d.knows)? d.knows : []).map(function(k){ if(k.u===undefined) k.u = 0; return k; });
+    d.grps = (Array.isArray(d.grps)? d.grps : []).map(function(g){ if(g.u===undefined) g.u = 0; return g; });
+    d.team.forEach(function(t){ if(!Array.isArray(t.grps)) t.grps = []; });
     return d;
   }
   function mergeCol(localArr, remoteArr){
@@ -2481,6 +2517,7 @@
       pages: mergeCol(local.pages||[], remote.pages||[]),
       posts: mergeCol(local.posts||[], remote.posts||[]),
       knows: mergeCol(local.knows||[], remote.knows||[]),
+      grps: mergeCol(local.grps||[], remote.grps||[]),
       logs: (function(){
         var seen = {}, out = [];
         (local.logs||[]).concat(remote.logs||[]).forEach(function(l){
@@ -2732,6 +2769,13 @@
   (function(){
     var sl = document.getElementById("syncLabel");
     if(sl){ sl.style.cursor = "pointer"; sl.title = "กดเพื่อตรวจสุขภาพระบบซิงค์"; sl.addEventListener("click", runDiag); }
+    var gs = document.getElementById("grpSel");
+    if(gs) gs.addEventListener("change", function(){
+      curGrp = gs.value;
+      try{ localStorage.setItem("fh_grp", curGrp); }catch(e){}
+      render();
+      toast(curGrp ? "🏷️ กำลังดูเฉพาะทีม: "+grpName(curGrp) : "🌐 กำลังดูทุกทีม");
+    });
   })();
   try{ window.__runDiag = runDiag; }catch(e){}
 
@@ -2782,6 +2826,7 @@
     var q = ($("prodSearch") ? $("prodSearch").value : "").trim().toLowerCase();
     var sortBy = $("prodSort") ? $("prodSort").value : "";
     var plist = state.products.filter(alive);
+    if(curGrp) plist = plist.filter(function(p){ return (p.grp||"") === curGrp; });
     if(q) plist = plist.filter(function(p){ return p.name.toLowerCase().indexOf(q) >= 0; });
     if(sortBy){
       var cnt = {};
@@ -2825,7 +2870,9 @@
         + imgBlock
         + '<div><h3>'+esc(p.name)
         + (authRole==="admin" ? ' <button type="button" class="copy-mini" data-prodedit="'+p.id+'" title="แก้ชื่อสินค้า">✎</button>' : '')
-        + '</h3><div class="pchips">'+chips+'</div></div>'
+        + '</h3><div class="pchips">'+(p.grp && grpName(p.grp) ? '<span class="pchip" style="background:#EFEAFB; color:#5B3FA8">🏷️ '+esc(grpName(p.grp))+'</span>' : '')+chips+'</div>'
+        + (authRole==="admin" && grpList().length ? '<div style="margin-top:6px"><select data-prodgrp="'+p.id+'" title="สินค้านี้สังกัดทีมไหน" style="border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:12px; background:#fff; max-width:180px; font-family:inherit"><option value="">— ทีม: ไม่สังกัด —</option>'+grpList().map(function(g){ return '<option value="'+g.id+'"'+(p.grp===g.id? " selected":"")+'>ทีม '+esc(g.name)+'</option>'; }).join("")+'</select></div>' : '')
+        + '</div>'
         + '<div class="card-actions" style="align-items:center">'
         +   '<a class="btn btn-rec" target="_blank" rel="noopener" href="'+esc(rawHref)+'">⬆️ อัพโหลดฟุต</a>'
         +   '<a class="btn" target="_blank" rel="noopener" href="'+esc(finHref)+'">📁 ดูงานเสร็จ</a>'
@@ -2864,6 +2911,15 @@
             toast("ใส่รูปสินค้าแล้ว 🎉");
           }, function(){ toast("บันทึกรูปไม่สำเร็จ ลองใหม่"); });
         });
+      });
+    });
+    g.querySelectorAll("[data-prodgrp]").forEach(function(sel){
+      sel.addEventListener("change", function(){
+        var p = state.products.find(function(x){ return x.id === sel.dataset.prodgrp; });
+        if(!p) return;
+        p.grp = sel.value; p.u = now(); save();
+        try{ logAct("🏷️ ตั้งสินค้า "+p.name+(sel.value? " → ทีม "+grpName(sel.value) : " เป็นไม่สังกัดทีม")); }catch(e){}
+        toast(sel.value ? ("🏷️ "+p.name+" → ทีม "+grpName(sel.value)) : (p.name+" ไม่สังกัดทีมแล้ว"));
       });
     });
     g.querySelectorAll("[data-prodedit]").forEach(function(b){
@@ -2994,6 +3050,42 @@
       + '<option value="__new__">＋ เพิ่มชื่อใหม่…</option>';
     el.value = (keep && keep!=="__new__") ? keep : "";
   }
+  function renderGrpChips(){
+    var gc = document.getElementById("grpChips"); if(!gc) return;
+    var gl = grpList();
+    gc.innerHTML = gl.length ? gl.map(function(g){
+      var nMem = state.team.filter(alive).filter(function(t){ return (t.grps||[]).indexOf(g.id) >= 0; }).length;
+      var nProd = state.products.filter(alive).filter(function(p){ return p.grp === g.id; }).length;
+      return '<span class="pchip" style="gap:6px; align-items:center">🏷️ <b>'+esc(g.name)+'</b> · '+nMem+' คน · '+nProd+' สินค้า'
+        + ' <button type="button" class="copy-mini" data-grped="'+g.id+'" title="แก้ชื่อทีม">✎</button>'
+        + ' <button type="button" class="del" data-grpdel="'+g.id+'" aria-label="ลบทีม">✕</button></span>';
+    }).join("") : '<span class="hint" style="margin:0">ยังไม่มีทีม — ตั้งชื่อแล้วกด "สร้างทีม"</span>';
+    gc.querySelectorAll("[data-grped]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var g = (state.grps||[]).find(function(x){ return x.id === b.dataset.grped; });
+        if(!g) return;
+        var nm = window.prompt("ชื่อทีมใหม่:", g.name);
+        if(nm === null) return;
+        nm = nm.trim(); if(!nm) return;
+        g.name = nm; g.u = now(); save();
+      });
+    });
+    gc.querySelectorAll("[data-grpdel]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var g = (state.grps||[]).find(function(x){ return x.id === b.dataset.grpdel; });
+        if(!g) return;
+        if(!confirm('ลบทีม "'+g.name+'"? (สินค้าและสมาชิกไม่หาย แค่หลุดจากสังกัดทีมนี้)')) return;
+        g.del = true; g.u = now();
+        state.products.forEach(function(p){ if(p.grp === g.id){ p.grp = ""; p.u = now(); } });
+        state.team.forEach(function(t){
+          var i = (t.grps||[]).indexOf(g.id);
+          if(i >= 0){ t.grps.splice(i, 1); t.u = now(); }
+        });
+        if(curGrp === g.id){ curGrp = ""; try{ localStorage.setItem("fh_grp", ""); }catch(e){} }
+        save(); toast("ลบทีม "+g.name+" แล้ว");
+      });
+    });
+  }
   function renderTeam(){
     var tb = $("teamBody"); if(!tb) return;
     var rows = state.team.filter(alive).sort(function(a,b){ return a.name.localeCompare(b.name,"th"); });
@@ -3005,8 +3097,12 @@
       else { fetchPimg(k); inner = esc(t.name.charAt(0).toUpperCase()); }
       return '<tr><td><label class="tava" title="กดเพื่อใส่/เปลี่ยนรูปของ '+esc(t.name)+'">'+inner+'<input type="file" accept="image/*" data-tava="'+esc(t.name)+'" hidden></label></td>'
         + '<td><span class="t-name">'+esc(t.name)+'</span></td>'+cb("mc")+cb("editor")+cb("ad")
+        + '<td style="min-width:160px; max-width:280px">'+(grpList().length ? grpList().map(function(g){
+            var on = (t.grps||[]).indexOf(g.id) >= 0;
+            return '<label style="display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; white-space:nowrap; font-size:12.5px; cursor:pointer"><input type="checkbox" data-tgrp="'+t.id+'|'+g.id+'"'+(on? " checked":"")+'>'+esc(g.name)+'</label>';
+          }).join("") : '<span class="hint" style="margin:0; font-size:12px">— สร้างทีมด้านล่างก่อน —</span>')+'</td>'
         + '<td style="white-space:nowrap"><button type="button" class="copy-mini" data-tpw="'+t.id+'" title="ตั้งรหัสเข้าเว็บส่วนตัวของ '+esc(t.name)+'">'+(t.pw? "🔑 มีรหัส" : "🔑 ตั้งรหัส")+'</button> <button type="button" class="del" data-tdel="'+t.id+'" aria-label="ลบชื่อ">✕</button></td></tr>';
-    }).join("") : '<tr><td colspan="6" class="empty">ยังไม่มีรายชื่อ — พิมพ์ชื่อด้านล่างแล้วกดเพิ่ม</td></tr>';
+    }).join("") : '<tr><td colspan="7" class="empty">ยังไม่มีรายชื่อ — พิมพ์ชื่อด้านล่างแล้วกดเพิ่ม</td></tr>';
     tb.querySelectorAll("[data-trole]").forEach(function(cb){
       cb.addEventListener("change", function(){
         var p = cb.dataset.trole.split("|");
@@ -3014,6 +3110,20 @@
         if(t){ t[p[1]] = cb.checked; t.u = now(); save(); }
       });
     });
+    tb.querySelectorAll("[data-tgrp]").forEach(function(cb){
+      cb.addEventListener("change", function(){
+        var pr = cb.dataset.tgrp.split("|");
+        var t = state.team.find(function(x){ return x.id === pr[0]; });
+        if(!t) return;
+        var g = Array.isArray(t.grps) ? t.grps.slice() : [];
+        var i = g.indexOf(pr[1]);
+        if(cb.checked && i < 0) g.push(pr[1]);
+        if(!cb.checked && i >= 0) g.splice(i, 1);
+        t.grps = g; t.u = now(); save();
+        try{ logAct((cb.checked? "➕ เพิ่ม " : "➖ เอา ")+t.name+(cb.checked? " เข้าทีม " : " ออกจากทีม ")+grpName(pr[1])); }catch(e){}
+      });
+    });
+    renderGrpChips();
     tb.querySelectorAll("[data-tpw]").forEach(function(b){
       b.addEventListener("click", function(){
         var t = state.team.find(function(x){return x.id===b.dataset.tpw;});
@@ -3190,7 +3300,7 @@
     var bpid = $("bfProduct") ? $("bfProduct").value : "";
     var btyp = $("bfType") ? $("bfType").value : "";
     var base = state.briefs.filter(alive).filter(function(b){
-      return (!bpid || b.pid===bpid) && (!btyp || b.type===btyp)
+      return inGrp(b.pid) && (!bpid || b.pid===bpid) && (!btyp || b.type===btyp)
         && (!asg || b.mc===asg || b.editor===asg || b.by===asg || b.ad===asg)
         && (!q || (b.title+" "+(b.brief||"")+" "+(b.mc||"")+" "+(b.editor||"")).toLowerCase().indexOf(q)>=0);
     });
@@ -3379,11 +3489,12 @@
     var names = {};
     state.team.filter(alive).forEach(function(t){ if(t.editor) names[t.name] = 1; });
     state.entries.filter(alive).forEach(function(e){ var n=(e.editor||"").trim(); if(n) names[n] = 1; });
-    return Object.keys(names).sort();
+    return Object.keys(names).sort().filter(memberInGrp);
   }
   function edStats(name){
     var mo = $("edMonth") ? $("edMonth").value : "";
     var list = state.entries.filter(alive).filter(function(e){
+      if(!inGrp(e.pid)) return false;
       if((e.editor||"").trim() !== name) return false;
       if(!mo) return true;
       var d = e.adDate ? String(e.adDate).slice(0,7)
@@ -3662,7 +3773,7 @@
     var fFrom = $("ftFrom") ? $("ftFrom").value : "";
     var fTo = $("ftTo") ? $("ftTo").value : "";
     var q = $("ftText").value.trim().toLowerCase();
-    var all = state.footage.filter(alive);
+    var all = state.footage.filter(alive).filter(function(f){ return inGrp(f.pid); });
 
     var mcSel = $("ftMc");
     var keepMc = mcSel.value;
@@ -4435,7 +4546,7 @@
       mcSel.innerHTML = '<option value="">MC: ทุกคน</option>' + Object.keys(mcs).sort().map(function(m){ return '<option>'+esc(m)+'</option>'; }).join("");
       mcSel.value = keep || "";
     }
-    var all = state.posts.filter(alive);
+    var all = state.posts.filter(alive).filter(function(p){ return memberInGrp(p.mc); });
     var list = all.filter(function(p){
       return (!mo || String(p.date||"").slice(0,7) === mo)
         && (!mcF || p.mc === mcF)
@@ -4812,7 +4923,7 @@
       return String(c.shootDate||"").slice(0,7)===mo || String(c.sent||"").slice(0,7)===mo;
     }
     var base = state.cases.filter(alive).filter(function(c){
-      return (!pid || c.pid===pid) && moOk(c)
+      return inGrp(c.pid) && (!pid || c.pid===pid) && moOk(c)
         && (!q || (c.name+" "+(c.contact||"")+" "+(c.note||"")).toLowerCase().indexOf(q)>=0);
     });
     renderGiftSummary(base);
@@ -5013,7 +5124,7 @@
   /* ranking + insights */
   function topBy(role){
     var counts = {};
-    state.entries.filter(alive).filter(inPeriod).forEach(function(e){
+    state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).forEach(function(e){
       if(e.perf!==PERF[2]) return;
       var name = (e[role]||"").trim();
       if(!name) return;
@@ -5024,11 +5135,11 @@
   }
   function renderInsights(){
     var box = $("insights");
-    var totalFire = state.entries.filter(alive).filter(inPeriod).filter(function(e){return e.perf===PERF[2];}).length;
-    var passN = state.entries.filter(alive).filter(inPeriod).filter(incentivePassed).length;
+    var totalFire = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).filter(function(e){return e.perf===PERF[2];}).length;
+    var passN = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).filter(incentivePassed).length;
     if(!totalFire && !passN){ box.innerHTML = ""; return; }
     var html = "";
-    var ents = state.entries.filter(alive).filter(inPeriod);
+    var ents = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk);
     var supN = ents.filter(function(e){ return incentiveTier(e)==="super"; }).length;
     var payTotal = ents.reduce(function(sum,e){ var t = incentiveTier(e); return sum + (t? 500 : 0) + (t==="super"? 1000 : 0); }, 0);
     if(supN) html += '<span class="chip fire" style="background:linear-gradient(135deg,#FFF3D0,#FBE7A8); border-color:#EAD08C"><b>👑 SUPER WINNER '+supN+' ชิ้น</b></span>';
@@ -5047,7 +5158,7 @@
   function renderRanking(){
     var list = $("rankList");
     var byId = {}; state.products.forEach(function(p){byId[p.id]=p.name;});
-    var scored = state.entries.filter(alive).filter(inPeriod).map(function(e){ return {e:e, roas:getRoas(e), rev:Number(e.revenue)||0}; })
+    var scored = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).map(function(e){ return {e:e, roas:getRoas(e), rev:Number(e.revenue)||0}; })
       .filter(function(x){ return x.roas!==null && x.roas >= 2 && x.rev > 0; })
       .sort(function(a,b){ return b.rev - a.rev || b.roas - a.roas; })
       .slice(0,10);
@@ -5076,7 +5187,7 @@
   function renderProfit(){
     var byId = {}; state.products.forEach(function(p){byId[p.id]=p.name;});
     var agg = {};
-    state.entries.filter(alive).filter(inPeriod).forEach(function(e){
+    state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).forEach(function(e){
       var sp = Number(e.spend);
       if(e.spend==null || e.spend==="" || !(sp>0)) return;
       if(!agg[e.pid]) agg[e.pid]={n:0,sp:0,rv:0};
@@ -5097,7 +5208,7 @@
 
   function roleStats(role){
     var map = {};
-    state.entries.filter(alive).filter(inPeriod).forEach(function(e){
+    state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).forEach(function(e){
       var n = (e[role]||"").trim(); if(!n) return;
       var s = map[n] = map[n]||{name:n, total:0, launched:0, wr:0, fire:0, pass:0, sup:0, spend:0, rev:0, inc:0};
       s.total++;
@@ -5132,6 +5243,7 @@
     var byId = {}; state.products.forEach(function(p){byId[p.id]=p.name;});
     var cutoff = Date.now() - 30*86400000;
     var list = state.entries.filter(alive).filter(function(e){
+      if(!inGrp(e.pid)) return false;
       if(!e.adDate) return false;
       var t = new Date(e.adDate+"T00:00:00").getTime();
       if(isNaN(t) || t < cutoff) return false;
@@ -5267,7 +5379,7 @@
   function renderRace(){
     var box = $("raceWrap"); if(!box) return;
     var stats = {};
-    state.entries.filter(alive).filter(inPeriod).forEach(function(e){
+    state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).forEach(function(e){
       var tier = incentiveTier(e);
       if(!(tier || e.perf===PERF[2])) return;
       var step = tier === "super" ? 2 : 1; /* 👑 เงื่อนไขที่ 2 วิ่ง 2 ก้าว */
@@ -5282,15 +5394,15 @@
     var people = Object.keys(stats).map(function(n){ return {name:n, s:stats[n]}; })
       .sort(function(a,b){ return b.s.score - a.s.score || b.s.rev - a.s.rev; });
     if(!people.length){
-      box.innerHTML = '<div class="race-card"><div class="race-head"><b>🏁 ศึกคอนเทนต์'+esc(periodLabel())+'</b></div>'
+      box.innerHTML = '<div class="race-card"><div class="race-head"><b>🏁 ศึกคอนเทนต์'+(curGrp? ' — ทีม '+esc(grpName(curGrp)) : '')+esc(periodLabel())+'</b></div>'
         + '<div class="empty">สนามยังว่าง — พอมีคอนเทนต์ปัง 🔥 หรือผ่านเกณฑ์ นักวิ่งจะปรากฏที่นี่ พร้อมออกตัวทันที 🏃</div></div>';
       return;
     }
     var max = people[0].s.score;
     var medals = ["👑","🥈","🥉"];
     var html = '<div class="race-card"><div class="race-head">'
-      + '<b>🏁 ศึกคอนเทนต์'+esc(periodLabel())+'</b>'
-      + '<span class="hint" style="margin:0">ปัง🔥/🏆 เงื่อนไข 1 = วิ่ง 1 ก้าว · 👑 SUPER เงื่อนไข 2 = วิ่ง 2 ก้าว · กดรูปวงกลมเพื่อใส่รูป</span>'
+      + '<b>🏁 ศึกคอนเทนต์'+(curGrp? ' — ทีม '+esc(grpName(curGrp)) : '')+esc(periodLabel())+'</b>'
+      + '<span class="hint" style="margin:0">'+(!curGrp && grpList().length ? 'สลับทีมที่แถบบนสุด = ดูสนามแข่งรายทีม · ' : '')+'ปัง🔥/🏆 เงื่อนไข 1 = วิ่ง 1 ก้าว · 👑 SUPER เงื่อนไข 2 = วิ่ง 2 ก้าว · กดรูปวงกลมเพื่อใส่รูป</span>'
       + '</div>';
     people.slice(0,12).forEach(function(pp, i){
       var pct = Math.max(8, Math.round(pp.s.score / max * 86));
@@ -5339,7 +5451,7 @@
         fMo = $("filterMonth") ? $("filterMonth").value : "",
         q = $("filterText").value.trim().toLowerCase();
     var rows = state.entries.filter(alive).filter(function(e){
-      return (!pid || e.pid===pid) && (!typ || e.type===typ)
+      return inGrp(e.pid) && (!pid || e.pid===pid) && (!typ || e.type===typ)
         && (!fMo || entryMonth(e) === fMo) && (!st || e.status===st)
         && (!pf || e.perf===pf)
         && (!adSel || (e.ad||"").trim()===adSel)
@@ -5644,6 +5756,7 @@
   }
 
   function render(){
+    renderGrpSel();
     renderProducts(); renderSelects(); renderSubs(); renderPills(); renderAiPages(); renderAdQueue(); renderTeam(); renderQueueBoard(); renderBriefs(); renderMcHub(); renderMcSpace(); renderFootage(); renderEditors(); renderLogs(); renderPages(); dashRender(); renderMyTasks(); renderBell(); renderPosts(); renderKnows();
     renderCaseInsights(); renderCases(); renderCal();
     renderInsights(); renderRanking(); renderProfit(); renderRace(); renderPodium(); renderSellers(); renderRoleTables(); renderTable();
@@ -5896,6 +6009,21 @@
       toast("ไม่พบข้อมูลในไฟล์ — เช็คว่าคอลัมน์เรียงตามฟอร์มเปล่า");
     }
   }
+  (function(){
+    var gab = document.getElementById("grpAddBtn");
+    if(gab) gab.addEventListener("click", function(){
+      var inp = document.getElementById("grpNewName");
+      var nm = (inp.value||"").trim();
+      if(!nm){ toast("พิมพ์ชื่อทีมก่อนครับ"); inp.focus(); return; }
+      if(grpList().some(function(g){ return g.name === nm; })){ toast("มีทีมชื่อนี้อยู่แล้ว"); return; }
+      if(!Array.isArray(state.grps)) state.grps = [];
+      state.grps.push({ id: "g" + now() + Math.random().toString(36).slice(2, 6), name: nm, u: now() });
+      inp.value = "";
+      save();
+      try{ logAct("🏷️ สร้างทีม " + nm); }catch(e){}
+      toast("🏷️ สร้างทีม \"" + nm + "\" แล้ว — ติ๊กสมาชิกในตารางข้างบน และเลือกทีมให้สินค้าที่การ์ดสินค้า");
+    });
+  })();
   $("teamAddBtn").addEventListener("click", function(){
     var inp = $("teamNewName");
     var n = inp.value.trim().slice(0,40);
@@ -5978,10 +6106,10 @@
 
   $("aiAnalyzeBtn").addEventListener("click", function(){
     var byId = {}; state.products.forEach(function(p){byId[p.id]=p.name;});
-    var list = state.entries.filter(alive).filter(inPeriod).filter(incentivePassed);
+    var list = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).filter(incentivePassed);
     var basis = "ผ่านเกณฑ์ Incentive (ขาย >10,000 + ROAS ≥2)";
     if(!list.length){
-      list = state.entries.filter(alive).filter(inPeriod).filter(function(e){ return e.perf===PERF[2]; });
+      list = state.entries.filter(alive).filter(inPeriod).filter(entGrpOk).filter(function(e){ return e.perf===PERF[2]; });
       basis = "ติดสถานะปัง 🔥";
     }
     if(!list.length){ toast("ยังไม่มีคอนเทนต์ผ่านเกณฑ์หรือติดปัง — กรอกผลแอดก่อนนะครับ"); return; }
