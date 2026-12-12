@@ -893,7 +893,23 @@
       </div>
     </details>
     <div class="insights" id="adQueue"></div>
-    <div class="panel">
+    <div id="teamAlbum" style="display:none; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:12px; margin:4px 0 14px"></div>
+    <div style="display:flex; gap:10px; align-items:center; margin:2px 0 12px; flex-wrap:wrap">
+      <div id="wviewSeg" style="display:inline-flex; background:#EFECF6; border-radius:999px; padding:4px; gap:2px">
+        <button type="button" data-wview="album" style="border:none; cursor:pointer; font-family:inherit; font-weight:700; font-size:13.5px; padding:8px 18px; border-radius:999px">🖼️ อัลบั้มคอนเทนต์</button>
+        <button type="button" data-wview="table" style="border:none; cursor:pointer; font-family:inherit; font-weight:700; font-size:13.5px; padding:8px 18px; border-radius:999px">📋 ตารางกรอกผล</button>
+      </div>
+      <span class="hint" style="margin:0" id="wviewHint"></span>
+    </div>
+    <div id="workAlbum" hidden>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center">
+        <span id="waChips" style="display:inline-flex; gap:6px; flex-wrap:wrap"></span>
+        <input id="waSearch" type="search" placeholder="ค้นหาคอนเทนต์ / รหัส / ชื่อคน…" style="flex:1; min-width:210px; border:1.5px solid var(--line); border-radius:999px; padding:9px 14px; font-size:13.5px; font-family:inherit; background:#fff">
+      </div>
+      <div id="waGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(285px,1fr)); gap:12px"></div>
+      <div style="text-align:center; margin-top:14px"><button type="button" class="btn" id="waMore" hidden>แสดงเพิ่ม…</button></div>
+    </div>
+    <div class="panel" id="workPanel">
       <details class="add-box">
         <summary>ลงทะเบียนผลงานใหม่</summary>
         <div class="panel-form" id="entryForm">
@@ -1249,7 +1265,7 @@
     });
   })();
   var KEY = "footage-hub-v1";
-  var APP_VER = "26.12.10-1"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
+  var APP_VER = "26.12.10-3"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
   var SYNC_MS = 45000;
 
   /* ═══ ตั้งค่าฐานข้อมูล ═══
@@ -1810,7 +1826,7 @@
     var pid = $("filterProduct") ? $("filterProduct").value : "";
     var fMo2 = $("filterMonth") ? $("filterMonth").value : "";
     var pool = state.entries.filter(alive).filter(function(e){
-      return (!who || (e.ad||"").trim()===who) && (!pid || e.pid===pid)
+      return inGrp(e.pid) && (!who || (e.ad||"").trim()===who) && (!pid || e.pid===pid)
         && (!fMo2 || entryMonth(e) === fMo2);
     });
     var counts = {todo:0, wait:0, update:0, proof:0, done:0};
@@ -2437,6 +2453,7 @@
   /* migrate + merge */
   function migrateEntry(e){
     if(e.superWin===undefined) e.superWin = false;
+    if(!Array.isArray(e.picks)) e.picks = []; /* 🛒 รายชื่อทีมแอดที่จองคอนเทนต์ชิ้นนี้ไปใช้ */
     if(e.editor===undefined) e.editor = e.by || "";
     if(e.mc===undefined) e.mc = "";
     if(e.ad===undefined) e.ad = "";
@@ -2769,6 +2786,14 @@
   (function(){
     var sl = document.getElementById("syncLabel");
     if(sl){ sl.style.cursor = "pointer"; sl.title = "กดเพื่อตรวจสุขภาพระบบซิงค์"; sl.addEventListener("click", runDiag); }
+    var sg = document.getElementById("wviewSeg");
+    if(sg) sg.querySelectorAll("[data-wview]").forEach(function(b){
+      b.addEventListener("click", function(){ setWView(b.dataset.wview); renderWorkAlbum(); });
+    });
+    var ws = document.getElementById("waSearch");
+    if(ws) ws.addEventListener("input", function(){ waLimit = 60; renderWorkAlbum(); });
+    var wm = document.getElementById("waMore");
+    if(wm) wm.addEventListener("click", function(){ waLimit += 60; renderWorkAlbum(); });
     var gs = document.getElementById("grpSel");
     if(gs) gs.addEventListener("change", function(){
       curGrp = gs.value;
@@ -4825,7 +4850,7 @@
         : (e.createdAt ? new Date(e.createdAt).toISOString().slice(0,7) : "");
       return d === mo;
     }
-    var ents = state.entries.filter(alive).filter(inMonth);
+    var ents = state.entries.filter(alive).filter(entGrpOk).filter(inMonth);
     var launched = ents.filter(function(e){ return !!e.adDate; });
     var withRev = launched.filter(function(e){ return (Number(e.revenue)||0) > 0; });
     var totRev = ents.reduce(function(s,e){ return s + (Number(e.revenue)||0); }, 0);
@@ -5441,7 +5466,192 @@
     return e.adDate ? String(e.adDate).slice(0,7)
       : (e.createdAt ? new Date(e.createdAt).toISOString().slice(0,7) : "");
   }
+  /* ═══ 🖼️ อัลบั้มคอนเทนต์ — โหมดช้อปของทีมแอด ═══ */
+  var wView = "album";
+  try{ wView = localStorage.getItem("fh_wview") || "album"; }catch(e){}
+  var waStat = "", waLimit = 60;
+  function setWView(v){
+    wView = v;
+    try{ localStorage.setItem("fh_wview", v); }catch(e){}
+  }
+  function waStage(e){
+    if(e.perf === PERF[2]) return "fire";
+    if(e.perf === "กำลังทดสอบ") return "test";
+    if(!e.adDate) return "todo";
+    return "done";
+  }
+  function renderWorkAlbum(){
+    var wrap = document.getElementById("workAlbum");
+    var panel = document.getElementById("workPanel");
+    var seg = document.getElementById("wviewSeg");
+    if(!wrap || !panel) return;
+    if(seg) seg.querySelectorAll("[data-wview]").forEach(function(b){
+      var on = b.dataset.wview === wView;
+      b.style.background = on ? "#fff" : "transparent";
+      b.style.boxShadow = on ? "0 1px 4px rgba(40,20,80,.14)" : "none";
+      b.style.color = on ? "#3A2E5C" : "#8A82A0";
+    });
+    var hint = document.getElementById("wviewHint");
+    if(hint) hint.textContent = wView === "album"
+      ? "เลือกชิ้นที่อยากเอาไปยิงแอด แล้วกด 🛒 จอง — ทีมเห็นกันหมดว่าชิ้นไหนใครจอง"
+      : "โหมดกรอกผล: อัพเดตสถานะ ค่าแอด ยอดขาย";
+    var album = wView === "album";
+    wrap.hidden = !album;
+    panel.style.display = album ? "none" : "";
+    if(!album) return;
+
+    var q = (document.getElementById("waSearch") ? document.getElementById("waSearch").value : "").trim().toLowerCase();
+    var byId = {}; state.products.forEach(function(pp){ byId[pp.id] = pp.name; });
+    var all = state.entries.filter(alive).filter(entGrpOk);
+    var c = { all: all.length, todo:0, test:0, fire:0, free:0 };
+    all.forEach(function(e){
+      var st = waStage(e);
+      if(c[st] !== undefined) c[st]++;
+      if(!e.adDate && (!e.picks || !e.picks.length)) c.free++;
+    });
+    var chipsBox = document.getElementById("waChips");
+    if(chipsBox){
+      var defs = [["","ทั้งหมด "+c.all],["todo","⏰ รอขึ้นแอด "+c.todo],["free","🛒 ยังไม่มีคนจอง "+c.free],["test","🧪 กำลังเทส "+c.test],["fire","🔥 ปัง "+c.fire]];
+      chipsBox.innerHTML = defs.map(function(d){
+        var on = waStat === d[0];
+        return '<button type="button" data-wachip="'+d[0]+'" style="border:1.5px solid '+(on? "#7A4DD8":"var(--line)")+'; background:'+(on? "#F3EDFF":"#fff")+'; color:'+(on? "#5B3FA8":"#55506B")+'; border-radius:999px; padding:7px 14px; font-size:13px; font-weight:700; font-family:inherit; cursor:pointer">'+d[1]+'</button>';
+      }).join("");
+      chipsBox.querySelectorAll("[data-wachip]").forEach(function(b){
+        b.addEventListener("click", function(){ waStat = b.dataset.wachip; waLimit = 60; renderWorkAlbum(); });
+      });
+    }
+    var rows = all.filter(function(e){
+      if(waStat === "free"){ if(e.adDate || (e.picks && e.picks.length)) return false; }
+      else if(waStat && waStage(e) !== waStat) return false;
+      if(q){
+        var hay = (e.name+" "+(e.code||"")+" "+(e.mc||"")+" "+(e.editor||"")+" "+(e.ad||"")+" "+(byId[e.pid]||"")).toLowerCase();
+        if(hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    }).sort(function(a,b){ return (b.createdAt||0) - (a.createdAt||0); });
+
+    var grid = document.getElementById("waGrid");
+    var more = document.getElementById("waMore");
+    if(!rows.length){
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1">ไม่พบคอนเทนต์ตามเงื่อนไข — ลองเปลี่ยนตัวกรองหรือล้างคำค้น</div>';
+      if(more) more.hidden = true;
+      return;
+    }
+    var show = rows.slice(0, waLimit);
+    var stripes = { todo:"#F0A62B", test:"#4C8DF5", fire:"#F4532F", done:"#C4BDD6" };
+    grid.innerHTML = show.map(function(e){
+      var st = waStage(e);
+      var statusChip = st==="fire" ? '<span class="pchip win">🔥 ปัง</span>'
+        : st==="test" ? '<span class="pchip" style="background:#EAF1FE; color:#2F6BD8">🧪 กำลังเทส</span>'
+        : st==="todo" ? '<span class="pchip hot">⏰ รอขึ้นแอด</span>'
+        : '<span class="pchip" style="background:#F4F2F8; color:#8A82A0">'+esc(e.perf||"จบแล้ว")+'</span>';
+      var ow = [];
+      if(e.mc) ow.push("🎤 "+esc(e.mc));
+      if(e.editor) ow.push("✂️ "+esc(e.editor));
+      if(e.ad) ow.push("🎯 "+esc(e.ad));
+      var r = getRoas(e);
+      var numLine = (r !== null)
+        ? '<div style="margin-top:6px; font-size:13px"><b style="color:'+(r>=2? "#1B8A4C":"#C2471D")+'">ROAS '+r+'</b><span class="t-meta"> · ขาย '+fmtNum(Number(e.revenue)||0)+' ฿</span></div>' : "";
+      var picks = (e.picks||[]);
+      var meIn = WHO && picks.indexOf(WHO) >= 0;
+      var pickChips = picks.length
+        ? picks.map(function(n){ return '<span class="pchip" style="background:#FFF3E8; color:#B15A12">🛒 '+esc(n)+'</span>'; }).join("")
+        : '<span class="t-meta">ยังไม่มีคนจองชิ้นนี้</span>';
+      var dt = e.createdAt ? new Date(e.createdAt).toLocaleDateString("th-TH",{day:"numeric",month:"short"}) : "";
+      return '<div class="panel" style="margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column">'
+        + '<div style="padding:12px 14px 11px; border-left:4px solid '+(stripes[st]||"var(--line)")+'; flex:1">'
+        + '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center">'
+        +   '<span class="pchip" style="background:#EFEAFB; color:#5B3FA8">'+esc(e.type||"")+'</span>'
+        +   '<span class="pchip">'+esc(byId[e.pid]||"?")+'</span>' + statusChip
+        + '</div>'
+        + '<div style="font-weight:800; font-size:14.5px; line-height:1.45; margin:9px 0 3px">'+esc(e.name)+'</div>'
+        + '<div class="t-meta">'+[esc(e.code||""), (dt? "ลง "+dt : "")].filter(Boolean).join(" · ")+'</div>'
+        + (ow.length ? '<div class="t-meta" style="margin-top:5px">'+ow.join(" · ")+'</div>' : "")
+        + numLine
+        + '<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:9px; align-items:center">'+pickChips+'</div>'
+        + '</div>'
+        + '<div style="display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:#FBFAFE">'
+        +   '<button type="button" data-wapick="'+e.id+'" style="flex:1; border:none; border-radius:999px; padding:9px 10px; font-family:inherit; font-weight:800; font-size:13px; cursor:pointer; '
+        +     (meIn ? 'background:#EFEAFB; color:#5B3FA8">✓ จองแล้ว · กดเพื่อยกเลิก' : 'background:#6A3FD8; color:#fff">🛒 เอาไปใช้')+'</button>'
+        +   '<button type="button" data-waopen="'+e.id+'" title="เปิดกรอกผล/แก้ไขในตาราง" style="border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:9px 14px; font-family:inherit; font-weight:700; font-size:13px; cursor:pointer">📝</button>'
+        + '</div></div>';
+    }).join("");
+    if(more){
+      more.hidden = rows.length <= waLimit;
+      more.textContent = "แสดงเพิ่ม (เหลืออีก "+Math.max(0, rows.length - waLimit)+" ชิ้น)";
+    }
+    grid.querySelectorAll("[data-wapick]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var e = state.entries.find(function(x){ return x.id === b.dataset.wapick; });
+        if(!e) return;
+        if(!WHO){ toast("ยังไม่รู้ว่าคุณคือใคร — ออกแล้วเข้าระบบใหม่ก่อนครับ"); return; }
+        if(!Array.isArray(e.picks)) e.picks = [];
+        var i = e.picks.indexOf(WHO);
+        if(i >= 0){ e.picks.splice(i, 1); try{ logAct("↩️ ยกเลิกจองคอนเทนต์ "+e.name); }catch(er){} toast("ยกเลิกจอง \""+e.name+"\" แล้ว"); }
+        else { e.picks.push(WHO); try{ logAct("🛒 จองคอนเทนต์ "+e.name+" ไปใช้"); }catch(er){} toast("🛒 จอง \""+e.name+"\" แล้ว — ทีมเห็นชื่อคุณบนการ์ดนี้"); }
+        e.u = now(); save();
+      });
+    });
+    grid.querySelectorAll("[data-waopen]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var e = state.entries.find(function(x){ return x.id === b.dataset.waopen; });
+        if(!e) return;
+        setWView("table");
+        var ft = document.getElementById("filterText");
+        if(ft) ft.value = e.code || e.name;
+        var fm = document.getElementById("filterMonth");
+        if(fm) fm.value = "";
+        renderWorkAlbum(); renderTable();
+        var pn = document.getElementById("workPanel");
+        if(pn) pn.scrollIntoView({ behavior:"smooth", block:"start" });
+      });
+    });
+  }
+  function renderTeamAlbum(){
+    var box = document.getElementById("teamAlbum"); if(!box) return;
+    var gl = grpList();
+    if(!gl.length){ box.style.display = "none"; return; }
+    box.style.display = "grid";
+    function cnt(gid){
+      var c = { tot:0, up:0, test:0, fire:0 };
+      state.entries.filter(alive).forEach(function(e){
+        if(gid && prodGrpOf(e.pid) !== gid) return;
+        c.tot++;
+        if(e.status === "อัพโหลดแล้ว" && !e.adDate) c.up++;        /* พร้อมหยิบไปขึ้นแอดเทส */
+        if(e.perf === "กำลังทดสอบ") c.test++;
+        if(e.perf === PERF[2]) c.fire++;
+      });
+      return c;
+    }
+    function card(gid, label){
+      var active = (curGrp === gid);
+      var c = cnt(gid);
+      var chips = '<span class="pchip">🎬 '+c.tot+'</span>'
+        + (c.up ? '<span class="pchip hot">⏰ รอขึ้นแอด '+c.up+'</span>' : '')
+        + (c.test ? '<span class="pchip">🧪 กำลังเทส '+c.test+'</span>' : '')
+        + (c.fire ? '<span class="pchip win">🔥 ปัง '+c.fire+'</span>' : '');
+      return '<div class="panel" data-talb="'+gid+'" role="button" tabindex="0" title="กดเพื่อดูเฉพาะ'+esc(label)+'" style="cursor:pointer; margin:0; padding:13px 16px;'
+        + (active ? ' outline:2.5px solid #7A4DD8; background:#F8F5FF;' : '')
+        + '"><b style="font-size:14.5px">'+(gid? "🏷️ ทีม " : "🌐 ")+esc(label)+(active? ' <span style="font-size:11.5px; color:#7A4DD8">✓ กำลังดู</span>':'')+'</b>'
+        + '<div class="pchips" style="margin-top:7px">'+chips+'</div></div>';
+    }
+    var html = card("", "ทุกทีม");
+    gl.forEach(function(g){ html += card(g.id, g.name); });
+    box.innerHTML = html;
+    box.querySelectorAll("[data-talb]").forEach(function(cd){
+      cd.addEventListener("click", function(){
+        var gid = cd.dataset.talb;
+        if(curGrp === gid) return;
+        curGrp = gid;
+        try{ localStorage.setItem("fh_grp", curGrp); }catch(e){}
+        render();
+        toast(gid ? "🏷️ อัลบั้มทีม: "+grpName(gid)+" — ทุกหน้าสลับเป็นของทีมนี้แล้ว" : "🌐 กลับมาดูทุกทีม");
+      });
+    });
+  }
   function renderTable(){
+    renderTeamAlbum();
+    renderWorkAlbum();
     var pid = $("filterProduct").value, typ = $("filterType").value,
         st = $("filterStatus").value, pf = $("filterPerf").value,
         adSel = $("filterAd") ? $("filterAd").value : "",
@@ -5840,6 +6050,7 @@
   document.addEventListener("click", function(ev){
     var oa = ev.target.closest("[data-openadd]");
     if(oa){
+      if(oa.dataset.openadd === "works" && wView !== "table"){ setWView("table"); renderWorkAlbum(); }
       var pg = document.querySelector('.page[data-page="'+oa.dataset.openadd+'"]');
       var box = pg ? pg.querySelector("details.add-box") : null;
       if(box){
