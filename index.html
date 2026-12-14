@@ -902,6 +902,7 @@
       <span class="hint" style="margin:0" id="wviewHint"></span>
     </div>
     <div id="workAlbum" hidden>
+      <div id="waHead" style="display:none; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center">
         <span id="waChips" style="display:inline-flex; gap:6px; flex-wrap:wrap"></span>
         <input id="waSearch" type="search" placeholder="ค้นหาคอนเทนต์ / รหัส / ชื่อคน…" style="flex:1; min-width:210px; border:1.5px solid var(--line); border-radius:999px; padding:9px 14px; font-size:13.5px; font-family:inherit; background:#fff">
@@ -1265,7 +1266,7 @@
     });
   })();
   var KEY = "footage-hub-v1";
-  var APP_VER = "26.12.10-3"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
+  var APP_VER = "26.12.12-1"; /* เลขเวอร์ชันเว็บ — ระบบอัพเดตอัตโนมัติใช้เทียบ */
   var SYNC_MS = 45000;
 
   /* ═══ ตั้งค่าฐานข้อมูล ═══
@@ -1898,7 +1899,11 @@
     imgLoading[id] = true;
     storeGet("img:"+id).then(function(res){
       imgLoading[id] = false;
-      if(res && res.value){ imgCache[id] = res.value; if(openEntry===id) renderTable(); }
+      if(res && res.value){
+        imgCache[id] = res.value;
+        if(openEntry===id) renderTable();
+        else { try{ if(wView==="album"){ clearTimeout(window.__waImgT); window.__waImgT = setTimeout(renderWorkAlbum, 300); } }catch(e2){} }
+      }
     }, function(){ imgLoading[id] = false; });
   }
   function fetchCimg(key){
@@ -5469,7 +5474,7 @@
   /* ═══ 🖼️ อัลบั้มคอนเทนต์ — โหมดช้อปของทีมแอด ═══ */
   var wView = "album";
   try{ wView = localStorage.getItem("fh_wview") || "album"; }catch(e){}
-  var waStat = "", waLimit = 60;
+  var waStat = "", waLimit = 60, waProd = "";
   function setWView(v){
     wView = v;
     try{ localStorage.setItem("fh_wview", v); }catch(e){}
@@ -5503,8 +5508,10 @@
     var q = (document.getElementById("waSearch") ? document.getElementById("waSearch").value : "").trim().toLowerCase();
     var byId = {}; state.products.forEach(function(pp){ byId[pp.id] = pp.name; });
     var all = state.entries.filter(alive).filter(entGrpOk);
-    var c = { all: all.length, todo:0, test:0, fire:0, free:0 };
-    all.forEach(function(e){
+    if(waProd && !inGrp(waProd)) waProd = "";
+    var scope = waProd ? all.filter(function(e){ return e.pid === waProd; }) : all;
+    var c = { all: scope.length, todo:0, test:0, fire:0, free:0 };
+    scope.forEach(function(e){
       var st = waStage(e);
       if(c[st] !== undefined) c[st]++;
       if(!e.adDate && (!e.picks || !e.picks.length)) c.free++;
@@ -5520,7 +5527,68 @@
         b.addEventListener("click", function(){ waStat = b.dataset.wachip; waLimit = 60; renderWorkAlbum(); });
       });
     }
-    var rows = all.filter(function(e){
+    var grid = document.getElementById("waGrid");
+    var more = document.getElementById("waMore");
+    var covers = !waProd && !q && !waStat;
+    var head = document.getElementById("waHead");
+    if(head){
+      if(waProd){
+        head.innerHTML = '<button type="button" class="btn" id="waBack">⬅ อัลบั้มสินค้า</button>'
+          + '<b style="font-size:15px">📦 '+esc(byId[waProd]||"?")+'</b>'
+          + '<span class="hint" style="margin:0">'+scope.length+' คลิป · เรียงวันที่ใหม่ → เก่า</span>';
+        head.style.display = "flex";
+        var wb = document.getElementById("waBack");
+        if(wb) wb.addEventListener("click", function(){ waProd = ""; waStat = ""; waLimit = 60; renderWorkAlbum(); });
+      } else if(q || waStat){
+        head.innerHTML = '<span class="hint" style="margin:0">🔎 ผลการกรองจากทุกสินค้า — ล้างคำค้นและกดชิป "ทั้งหมด" เพื่อกลับหน้าปกอัลบั้ม</span>';
+        head.style.display = "flex";
+      } else head.style.display = "none";
+    }
+    if(covers){
+      /* ═ ชั้นที่ 1: ปกอัลบั้มรายสินค้า — รูปสินค้า + สรุปข้อมูลคลิป ═ */
+      var per = {};
+      all.forEach(function(e){
+        var o = per[e.pid] = per[e.pid] || { tot:0, up:0, free:0, test:0, fire:0, last:0 };
+        o.tot++;
+        var st0 = waStage(e);
+        if(st0==="todo") o.up++;
+        if(st0==="test") o.test++;
+        if(st0==="fire") o.fire++;
+        if(!e.adDate && (!e.picks || !e.picks.length)) o.free++;
+        if((e.createdAt||0) > o.last) o.last = e.createdAt || 0;
+      });
+      var cardsH = "";
+      state.products.filter(alive).forEach(function(pp){
+        var o = per[pp.id]; if(!o) return;
+        if(curGrp && (pp.grp||"") !== curGrp) return;
+        var pk = "prodimg:"+pp.id;
+        var inner;
+        if(imgCache[pk]) inner = '<img src="'+esc(imgCache[pk])+'" alt="'+esc(pp.name)+'">';
+        else { fetchProdImg(pk); inner = esc(pp.name.charAt(0)); }
+        var lastTxt = o.last ? new Date(o.last).toLocaleDateString("th-TH",{day:"numeric",month:"short"}) : "";
+        cardsH += '<div class="card" data-waprod="'+pp.id+'" role="button" tabindex="0" title="กดเพื่อเปิดอัลบั้ม '+esc(pp.name)+'" style="cursor:pointer">'
+          + '<div class="prod-img">'+inner+'</div>'
+          + '<div><h3>'+esc(pp.name)+'</h3>'
+          + '<div class="pchips">'
+          +   '<span class="pchip">🎬 '+o.tot+' คลิป</span>'
+          +   (o.up ? '<span class="pchip hot">⏰ รอขึ้นแอด '+o.up+'</span>' : '')
+          +   (o.free ? '<span class="pchip" style="background:#FFF3E8; color:#B15A12">🛒 ยังว่าง '+o.free+'</span>' : '')
+          +   (o.test ? '<span class="pchip" style="background:#EAF1FE; color:#2F6BD8">🧪 '+o.test+'</span>' : '')
+          +   (o.fire ? '<span class="pchip win">🔥 '+o.fire+'</span>' : '')
+          + '</div>'
+          + (lastTxt ? '<div class="t-meta" style="margin-top:4px">คลิปล่าสุด '+lastTxt+'</div>' : '')
+          + '</div></div>';
+      });
+      grid.style.gridTemplateColumns = "repeat(auto-fill,minmax(225px,1fr))";
+      grid.innerHTML = cardsH || '<div class="empty" style="grid-column:1/-1">ยังไม่มีคอนเทนต์ในทีมนี้</div>';
+      if(more){ more.hidden = true; more.style.display = "none"; }
+      grid.querySelectorAll("[data-waprod]").forEach(function(cd){
+        cd.addEventListener("click", function(){ waProd = cd.dataset.waprod; waLimit = 60; renderWorkAlbum(); });
+      });
+      return;
+    }
+    grid.style.gridTemplateColumns = "repeat(auto-fill,minmax(285px,1fr))";
+    var rows = scope.filter(function(e){
       if(waStat === "free"){ if(e.adDate || (e.picks && e.picks.length)) return false; }
       else if(waStat && waStage(e) !== waStat) return false;
       if(q){
@@ -5529,18 +5597,20 @@
       }
       return true;
     }).sort(function(a,b){ return (b.createdAt||0) - (a.createdAt||0); });
-
-    var grid = document.getElementById("waGrid");
-    var more = document.getElementById("waMore");
     if(!rows.length){
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1">ไม่พบคอนเทนต์ตามเงื่อนไข — ลองเปลี่ยนตัวกรองหรือล้างคำค้น</div>';
-      if(more) more.hidden = true;
+      if(more){ more.hidden = true; more.style.display = "none"; }
       return;
     }
     var show = rows.slice(0, waLimit);
     var stripes = { todo:"#F0A62B", test:"#4C8DF5", fire:"#F4532F", done:"#C4BDD6" };
-    grid.innerHTML = show.map(function(e){
+    grid.innerHTML = show.map(function(e, wIdx){
       var st = waStage(e);
+      var pv = previewUrl(e);
+      if(!pv && e.hasImg && wIdx < 24) fetchImg(e.id);
+      var strip = pv
+        ? '<div style="height:150px; background:#F1EEF8; overflow:hidden"><img src="'+esc(pv)+'" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block" onerror="this.parentNode.style.display=\'none\'"></div>'
+        : (e.hasImg ? '<div style="height:150px; background:#F1EEF8; display:flex; align-items:center; justify-content:center; color:#B9B3C8; font-size:13px">⏳ กำลังโหลดรูป…</div>' : "");
       var statusChip = st==="fire" ? '<span class="pchip win">🔥 ปัง</span>'
         : st==="test" ? '<span class="pchip" style="background:#EAF1FE; color:#2F6BD8">🧪 กำลังเทส</span>'
         : st==="todo" ? '<span class="pchip hot">⏰ รอขึ้นแอด</span>'
@@ -5559,6 +5629,7 @@
         : '<span class="t-meta">ยังไม่มีคนจองชิ้นนี้</span>';
       var dt = e.createdAt ? new Date(e.createdAt).toLocaleDateString("th-TH",{day:"numeric",month:"short"}) : "";
       return '<div class="panel" style="margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column">'
+        + strip
         + '<div style="padding:12px 14px 11px; border-left:4px solid '+(stripes[st]||"var(--line)")+'; flex:1">'
         + '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center">'
         +   '<span class="pchip" style="background:#EFEAFB; color:#5B3FA8">'+esc(e.type||"")+'</span>'
@@ -5577,7 +5648,8 @@
         + '</div></div>';
     }).join("");
     if(more){
-      more.hidden = rows.length <= waLimit;
+      var hideM = rows.length <= waLimit;
+      more.hidden = hideM; more.style.display = hideM ? "none" : "";
       more.textContent = "แสดงเพิ่ม (เหลืออีก "+Math.max(0, rows.length - waLimit)+" ชิ้น)";
     }
     grid.querySelectorAll("[data-wapick]").forEach(function(b){
